@@ -89,3 +89,28 @@ export const getAllUsersController = async (req, res) => {
 
     }
 }
+
+export const searchUsersController = async (req, res) => {
+    try {
+        const { query, limit = 10 } = req.query;
+        
+        if (!query) {
+            return res.status(400).json({ error: 'Query parameter is required' });
+        }
+        
+        const users = await userServices.searchUsers({ 
+            query, 
+            userId: req.user._id,
+            limit 
+        });
+
+        return res.status(200).json({
+            users,
+            count: users.length
+        });
+
+    } catch (error) {
+        console.error('Search error:', error);
+        res.status(500).json({ error: error.message });
+    }
+}

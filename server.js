@@ -5,7 +5,8 @@ import jwt from 'jsonwebtoken';
 import { Server } from 'socket.io';
 import app from './app.js';
 import projectModel from './models/project.model.js';
-import conntionDb from './db/db.js';
+import connectionDb from './db/db.js';
+import * as chatService from './services/chat.service.js';
 
 dotenv.config();
 
@@ -17,7 +18,9 @@ const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
 
 const io = new Server(server, {
     cors: {
-        origin: allowedOrigins
+        origin: allowedOrigins,
+        credentials: true,
+        methods: ['GET', 'POST']
     }
 });
 
@@ -74,6 +77,9 @@ io.on('connection', (socket) => {
                 return;
             }
 
+            // Save message to database
+            await chatService.addMessageToRoom(socket.roomId, socket.user._id, message);
+
             const aiIsPresentInMessage = message.includes('@ai');
             socket.broadcast.to(socket.roomId).emit('project-message', data);
 
@@ -82,24 +88,31 @@ io.on('connection', (socket) => {
 
                 try {
                     const result = await generateResult(prompt);
-                    io.to(socket.roomId).emit('project-message', {
+                    const aiMessage = {
                         message: result,
                         sender: {
                             _id: 'ai',
                             email: 'AI'
                         },
                         timestamp: new Date().toISOString()
-                    });
+                    };
+                    
+                    // Save AI message to database
+                    await chatService.addMessageToRoom(socket.roomId, 'ai', result);
+                    
+                    io.to(socket.roomId).emit('project-message', aiMessage);
                 } catch (aiError) {
                     console.error('AI generation failed:', aiError.message);
-                    io.to(socket.roomId).emit('project-message', {
+                    const errorMessage = {
                         message: 'Sorry, I could not generate a response at this moment.',
                         sender: {
                             _id: 'ai',
                             email: 'AI'
                         },
                         timestamp: new Date().toISOString()
-                    });
+                    };
+                    
+                    io.to(socket.roomId).emit('project-message', errorMessage);
                 }
             }
         } catch (error) {
@@ -176,7 +189,7 @@ async function generateResult(prompt) {
 }
 
 (async () => {
-    const dbConnected = await conntionDb();
+    const dbConnected = await connectionDb();
     if (!dbConnected) {
         console.error('Failed to connect to database. Exiting.');
         process.exit(1);

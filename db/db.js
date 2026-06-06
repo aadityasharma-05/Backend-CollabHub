@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 
-async function conntionDb() {
+async function connectionDb() {
     try {
         await mongoose.connect(process.env.MONGO_URL);
         console.log("✅ Database connected successfully");
@@ -11,5 +11,5 @@ async function conntionDb() {
     }
 }
 
-export default conntionDb;
+export default connectionDb;
 

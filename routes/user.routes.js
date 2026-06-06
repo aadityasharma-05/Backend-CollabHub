@@ -29,5 +29,9 @@ router.get(
     '/all', authMiddleware.authUser, createUserController.getAllUsersController
 );
 
+router.get(
+    '/search/query', authMiddleware.authUser, createUserController.searchUsersController
+);
+
 
 export default router; 
