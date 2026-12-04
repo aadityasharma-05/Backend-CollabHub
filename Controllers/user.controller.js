@@ -19,13 +19,21 @@ export const createUserController = async (req, res) => {
            token 
        });
    } catch (error) {
+       if (error?.code === 11000) {
+           return res.status(409).json({ message: 'An account with this email already exists' });
+       }
        console.error('Register error:', error);
        return res.status(500).json({ message: error.message });
    }
 };
 
 export const loginUserController = async (req, res) => {
-   const { email, password } = req.body;    
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+        return res.status(400).json({ errors: errors.array() });
+    }
+    const email = req.body.email?.trim().toLowerCase();
+    const password = req.body.password;
     if (!email || !password) {
         return res.status(400).json({ message: "Email and password are required" });
     }

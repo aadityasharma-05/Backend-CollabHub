@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 
     const userSchema = new mongoose.Schema({
@@ -18,6 +18,7 @@ userSchema.statics.hashPassword = async function(password) {
 }
 
 userSchema.methods.isValidPassword = async function(password) {
+    if (!this.password) return false;
     return await bcrypt.compare(password, this.password);
 }
 

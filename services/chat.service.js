@@ -16,8 +16,10 @@ export const getOrCreateChatRoom = async (projectId) => {
 export const addMessageToRoom = async (projectId, senderId, message) => {
     const chatRoom = await getOrCreateChatRoom(projectId);
     
+    const isAI = senderId === 'ai';
     chatRoom.messages.push({
-        sender: senderId,
+        sender: isAI ? null : senderId,
+        isAI,
         message,
         timestamp: new Date(),
     });
@@ -50,9 +52,12 @@ export const getChatRoomMessages = async (projectId, limit = 50, skip = 0) => {
     
     // Get messages in reverse order (newest first), then reverse back for display
     const messages = chatRoom.messages
-        .sort((a, b) => b.timestamp - a.timestamp)
+        .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
         .slice(skip, skip + limit)
-        .reverse();
+        .reverse()
+        .map((msg) => (msg.isAI
+            ? { ...msg, sender: { _id: 'ai', email: 'AI' } }
+            : msg));
     
     return {
         projectId,

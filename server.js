@@ -7,18 +7,14 @@ import app from './app.js';
 import projectModel from './models/project.model.js';
 import connectionDb from './db/db.js';
 import * as chatService from './services/chat.service.js';
+import { isOriginAllowed } from './config/origins.js';
 
 dotenv.config();
 
 const server = http.createServer(app);
-const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
-
 const io = new Server(server, {
     cors: {
-        origin: allowedOrigins,
+        origin: (origin, callback) => callback(null, isOriginAllowed(origin)),
         credentials: true,
         methods: ['GET', 'POST']
     }
@@ -33,11 +29,6 @@ io.use(async (socket, next) => {
             return next(new Error('Invalid projectId'));
         }
 
-        socket.project = await projectModel.findById(projectId);
-        if (!socket.project) {
-            return next(new Error('Project not found'));
-        }
-
         if (!token) {
             return next(new Error('Authentication error'));
         }
@@ -45,6 +36,11 @@ io.use(async (socket, next) => {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
         if (!decoded?.id) {
             return next(new Error('Authentication error'));
+        }
+
+        socket.project = await projectModel.findOne({ _id: projectId, users: decoded.id });
+        if (!socket.project) {
+            return next(new Error('Project not found'));
         }
 
         socket.user = {
@@ -97,10 +93,11 @@ io.on('connection', (socket) => {
                         timestamp: new Date().toISOString()
                     };
                     
-                    // Save AI message to database
-                    await chatService.addMessageToRoom(socket.roomId, 'ai', result);
-                    
+                    // Emit first so a DB hiccup never hides the AI reply
                     io.to(socket.roomId).emit('project-message', aiMessage);
+
+                    // Save AI message to database (sender is null, isAI flag set)
+                    await chatService.addMessageToRoom(socket.roomId, 'ai', result);
                 } catch (aiError) {
                     console.error('AI generation failed:', aiError.message);
                     const errorMessage = {
@@ -117,6 +114,7 @@ io.on('connection', (socket) => {
             }
         } catch (error) {
             console.error('Message handler error:', error);
+            socket.emit('message-error', { error: 'Message could not be processed' });
         }
     });
 
@@ -171,7 +169,7 @@ async function generateResult(prompt) {
         });
 
         if (!response.ok) {
-            const data = await response.json();
+            const data = await response.json().catch(() => ({}));
             throw new Error(data.error?.message || `AI API error: ${response.status}`);
         }
 
@@ -188,17 +186,18 @@ async function generateResult(prompt) {
     }
 }
 
-(async () => {
-    const dbConnected = await connectionDb();
-    if (!dbConnected) {
-        console.error('Failed to connect to database. Exiting.');
-        process.exit(1);
-    }
+const PORT = process.env.PORT || 5000;
 
-    server.listen(process.env.PORT || 5000, () => {
-        console.log(`Server running on port ${process.env.PORT || 5000}`);
-    });
-})().catch((err) => {
-    console.error('Server startup error:', err);
-    process.exit(1);
+// Listen first so the host (Render) sees an open port immediately,
+// then connect to MongoDB with retries instead of exiting the process.
+server.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server running on port ${PORT}`);
+});
+
+connectionDb().catch((err) => {
+    console.error('Database startup error:', err);
+});
+
+process.on('unhandledRejection', (reason) => {
+    console.error('Unhandled promise rejection:', reason);
 });

@@ -29,12 +29,13 @@ export const searchUsers = async ({ query, userId, limit = 10 }) => {
     }
     
     // Create a regex pattern for case-insensitive partial matching
-    const searchPattern = new RegExp(query.trim(), 'i');
+    const escaped = query.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const searchPattern = new RegExp(escaped, 'i');
     
     const users = await User.find({
         email: searchPattern,
         _id: { $ne: userId }
-    }).limit(parseInt(limit));
+    }).limit(Math.min(parseInt(limit, 10) || 10, 50));
     
     return users;
 }

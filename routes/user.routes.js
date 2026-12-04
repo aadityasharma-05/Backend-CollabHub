@@ -14,7 +14,7 @@ router.post('/register',
 
 router.post('/login', 
     body('email').isEmail().withMessage('Invalid email'),
-    body('password').isLength({ min: 3 }).withMessage('Password must be at least 6 characters long'),
+    body('password').notEmpty().withMessage('Password is required'),
     createUserController.loginUserController
 );
 

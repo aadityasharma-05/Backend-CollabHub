@@ -4,7 +4,11 @@ const messageSchema = new mongoose.Schema({
     sender: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
-        required: true,
+        default: null,
+    },
+    isAI: {
+        type: Boolean,
+        default: false,
     },
     message: {
         type: String,
@@ -25,20 +29,11 @@ const chatRoomSchema = new mongoose.Schema({
         unique: true,
     },
     messages: [messageSchema],
-    createdAt: {
-        type: Date,
-        default: Date.now,
-    },
-    updatedAt: {
-        type: Date,
-        default: Date.now,
-    },
 }, {
     timestamps: true,
 });
 
 // Index for efficient queries
-chatRoomSchema.index({ projectId: 1 });
 chatRoomSchema.index({ 'messages.timestamp': -1 });
 
 const ChatRoom = mongoose.model('ChatRoom', chatRoomSchema);
