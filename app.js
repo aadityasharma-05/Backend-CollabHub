@@ -8,6 +8,7 @@ import cors from 'cors';
 import ProjectRoutes from './routes/project.routes.js';
 import chatRoutes from './routes/chat.routes.js';
 import { allowedOrigins, isOriginAllowed } from './config/origins.js';
+import { dbStatus } from './db/db.js';
 
 const app = express();
 
@@ -40,6 +41,8 @@ app.get('/health', (req, res) => {
   res.status(200).json({
     status: 'ok',
     db: dbStates[mongoose.connection.readyState] || 'unknown',
+    dbAttempts: dbStatus.attempts,
+    dbError: dbStatus.lastError,
     allowedOrigins,
   });
 });
