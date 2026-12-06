@@ -1,6 +1,17 @@
 import mongoose from 'mongoose';
 
+const reactionSchema = new mongoose.Schema({
+    emoji: { type: String, required: true },
+    users: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+}, { _id: false });
+
 const messageSchema = new mongoose.Schema({
+    // user: written by a member · ai: assistant answer · system: room event (joined, role changed...)
+    type: {
+        type: String,
+        enum: ['user', 'ai', 'system'],
+        default: 'user',
+    },
     sender: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
@@ -31,7 +42,22 @@ const messageSchema = new mongoose.Schema({
         type: String,
         required: true,
         trim: true,
+        maxLength: 8000,
     },
+    replyTo: {
+        type: {
+            _id: false,
+            messageId: mongoose.Schema.Types.ObjectId,
+            senderLabel: String,
+            snippet: String,
+        },
+        default: undefined,
+    },
+    reactions: { type: [reactionSchema], default: undefined },
+    pinned: { type: Boolean, default: false },
+    pinnedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: undefined },
+    editedAt: { type: Date, default: undefined },
+    deleted: { type: Boolean, default: false },
     timestamp: {
         type: Date,
         default: Date.now,

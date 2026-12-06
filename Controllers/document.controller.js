@@ -1,6 +1,8 @@
 import { validationResult } from 'express-validator';
 import * as rag from '../services/rag/rag.service.js';
 import { emitToRoom } from '../realtime.js';
+import { can } from '../services/permissions.js';
+import { addSystemMessage } from '../services/chat.service.js';
 
 const fail = (res, err, fallback) => {
     if (!err.status) console.error(fallback, err);
@@ -13,8 +15,10 @@ export const uploadDocument = async (req, res) => {
     }
     try {
         const doc = await rag.ingestDocument({ projectId: req.params.projectId, userId: req.user._id, file: req.file });
-        const payload = { ...doc.toObject(), uploadedBy: { _id: req.user._id, email: req.user.email } };
+        const payload = { ...doc.toObject(), uploadedBy: { _id: req.user._id, email: req.user.email, name: req.user.name || '' } };
         emitToRoom(req.params.projectId, 'documents-updated', { action: 'added', document: payload });
+        addSystemMessage(req.params.projectId, `${req.user.name || req.user.email} shared ${doc.filename}`)
+            .then((m) => emitToRoom(req.params.projectId, 'project-message', m)).catch(() => {});
         return res.status(201).json({ document: payload });
     } catch (err) {
         return fail(res, err, 'Could not process this document');
@@ -32,7 +36,10 @@ export const listDocuments = async (req, res) => {
 
 export const deleteDocument = async (req, res) => {
     try {
-        const doc = await rag.deleteDocument(req.params.projectId, req.params.documentId);
+        const doc = await rag.deleteDocument(req.params.projectId, req.params.documentId, {
+            userId: req.user._id,
+            canModerate: can(req.role, 'docs:moderate'),
+        });
         emitToRoom(req.params.projectId, 'documents-updated', { action: 'removed', documentId: doc._id });
         return res.status(200).json({ message: 'Document deleted', documentId: doc._id });
     } catch (err) {

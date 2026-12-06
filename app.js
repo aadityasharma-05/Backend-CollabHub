@@ -8,6 +8,8 @@ import cors from 'cors';
 import ProjectRoutes from './routes/project.routes.js';
 import chatRoutes from './routes/chat.routes.js';
 import documentRoutes from './routes/document.routes.js';
+import taskRoutes from './routes/task.routes.js';
+import aiRoutes from './routes/ai.routes.js';
 import { allowedOrigins, isOriginAllowed } from './config/origins.js';
 import { dbStatus } from './db/db.js';
 
@@ -59,6 +61,8 @@ app.use('/users', userRoutes);
 app.use('/projects', ProjectRoutes);
 app.use('/chat', chatRoutes);
 app.use('/documents', documentRoutes);
+app.use('/tasks', taskRoutes);
+app.use('/ai', aiRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ error: `Route not found: ${req.method} ${req.originalUrl}` });

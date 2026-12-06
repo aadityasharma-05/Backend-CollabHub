@@ -7,6 +7,9 @@ import jwt from "jsonwebtoken";
         email : { type: String, required: true, unique: true  , trim : true, lowercase : true ,
             minLength : [5 , "Email must be at least 5 characters long"] },
         
+        // Optional display name shown in rooms instead of the email
+        name : { type: String, trim: true, default: '', maxLength: [60, "Name must be at most 60 characters"] },
+
         password : { type: String , select : false ,
             minLength: [8 , "Password must be at least 8 characters long"],
         } 

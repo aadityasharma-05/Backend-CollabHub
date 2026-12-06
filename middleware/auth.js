@@ -14,7 +14,7 @@ export const authUser = async (req, res, next) => {
             return res.status(401).json({ error: 'Invalid token' });
         }
 
-        const user = await User.findById(decoded.id).select('_id email');
+        const user = await User.findById(decoded.id).select('_id email name');
         if (!user) {
             return res.status(401).json({ error: 'User not found' });
         }

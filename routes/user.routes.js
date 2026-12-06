@@ -22,6 +22,10 @@ router.get(
    "/profile", authMiddleware.authUser, createUserController.profileController
 )
 
+router.patch(
+   "/profile", authMiddleware.authUser, createUserController.updateProfileController
+)
+
 router.get(
    "/logout", authMiddleware.authUser, createUserController.logoutController
 );

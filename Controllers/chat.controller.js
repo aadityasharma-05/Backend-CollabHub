@@ -1,21 +1,7 @@
 import { validationResult } from 'express-validator';
-import mongoose from 'mongoose';
 import * as chatService from '../services/chat.service.js';
-import Project from '../models/project.model.js';
-
-const assertMember = async (projectId, userId) => {
-    if (!mongoose.Types.ObjectId.isValid(projectId)) {
-        const err = new Error('Invalid projectId');
-        err.status = 400;
-        throw err;
-    }
-    const project = await Project.exists({ _id: projectId, users: userId });
-    if (!project) {
-        const err = new Error('Project not found');
-        err.status = 404;
-        throw err;
-    }
-};
+import { can } from '../services/permissions.js';
+import { emitToRoom } from '../realtime.js';
 
 const toInt = (value, fallback, max) => {
     const n = parseInt(value, 10);
@@ -23,62 +9,86 @@ const toInt = (value, fallback, max) => {
     return max ? Math.min(n, max) : n;
 };
 
-export const getChatMessages = async (req, res) => {
-    try {
-        const { projectId } = req.params;
-        await assertMember(projectId, req.user._id);
-
-        const messages = await chatService.getChatRoomMessages(
-            projectId,
-            toInt(req.query.limit, 50, 200),
-            toInt(req.query.skip, 0)
-        );
-        
-        return res.status(200).json(messages);
-    } catch (error) {
-        console.error('Error fetching chat messages:', error);
-        return res.status(error.status || 500).json({ error: error.message });
-    }
-};
-
-export const addMessage = async (req, res) => {
+// All routes run after authUser + requireProjectMember (req.project, req.role).
+const handle = (fn) => async (req, res) => {
     const errors = validationResult(req);
-    
     if (!errors.isEmpty()) {
-        return res.status(400).json({ errors: errors.array() });
+        return res.status(400).json({ error: errors.array()[0].msg, errors: errors.array() });
     }
-    
     try {
-        const { projectId } = req.params;
-        const { message } = req.body;
-        await assertMember(projectId, req.user._id);
-
-        const result = await chatService.addMessageToRoom(
-            projectId,
-            req.user._id,
-            message
-        );
-        
-        return res.status(201).json(result);
-    } catch (error) {
-        console.error('Error adding message:', error);
-        return res.status(error.status || 500).json({ error: error.message });
+        await fn(req, res);
+    } catch (err) {
+        if (!err.status) console.error('Chat error:', err);
+        res.status(err.status || 500).json({ error: err.message || 'Something went wrong' });
     }
 };
 
-export const clearChat = async (req, res) => {
-    try {
-        const { projectId } = req.params;
-        await assertMember(projectId, req.user._id);
+const updated = (req, message) => emitToRoom(req.params.projectId, 'message-updated', message);
 
-        const result = await chatService.clearChatRoom(projectId);
-        
-        return res.status(200).json({
-            message: 'Chat cleared successfully',
-            chatRoom: result,
-        });
-    } catch (error) {
-        console.error('Error clearing chat:', error);
-        return res.status(error.status || 500).json({ error: error.message });
-    }
-};
+export const getChatMessages = handle(async (req, res) => {
+    const result = await chatService.getChatRoomMessages(
+        req.params.projectId,
+        toInt(req.query.limit, 50, 200),
+        toInt(req.query.skip, 0),
+    );
+    res.status(200).json(result);
+});
+
+export const addMessage = handle(async (req, res) => {
+    const message = await chatService.addMessageToRoom(req.params.projectId, req.user._id, req.body.message, {
+        replyTo: req.body.replyTo,
+    });
+    emitToRoom(req.params.projectId, 'project-message', message);
+    res.status(201).json({ message });
+});
+
+export const searchMessages = handle(async (req, res) => {
+    const results = await chatService.searchMessages(req.params.projectId, String(req.query.q || ''));
+    res.status(200).json({ results });
+});
+
+export const getPinned = handle(async (req, res) => {
+    res.status(200).json({ messages: await chatService.getPinnedMessages(req.params.projectId) });
+});
+
+export const editMessage = handle(async (req, res) => {
+    const message = await chatService.editMessage({
+        projectId: req.params.projectId, messageId: req.params.messageId, userId: req.user._id, text: req.body.message,
+    });
+    updated(req, message);
+    res.status(200).json({ message });
+});
+
+export const deleteMessage = handle(async (req, res) => {
+    const message = await chatService.deleteMessage({
+        projectId: req.params.projectId,
+        messageId: req.params.messageId,
+        userId: req.user._id,
+        canModerate: can(req.role, 'chat:moderate'),
+    });
+    updated(req, message);
+    res.status(200).json({ message });
+});
+
+export const react = handle(async (req, res) => {
+    const message = await chatService.toggleReaction({
+        projectId: req.params.projectId, messageId: req.params.messageId, userId: req.user._id, emoji: req.body.emoji,
+    });
+    updated(req, message);
+    res.status(200).json({ message });
+});
+
+export const pin = handle(async (req, res) => {
+    const message = await chatService.setPinned({
+        projectId: req.params.projectId, messageId: req.params.messageId, userId: req.user._id, pinned: Boolean(req.body.pinned),
+    });
+    updated(req, message);
+    res.status(200).json({ message });
+});
+
+export const clearChat = handle(async (req, res) => {
+    await chatService.clearChatRoom(req.params.projectId);
+    const notice = await chatService.addSystemMessage(req.params.projectId, `${req.user.name || req.user.email} cleared the chat history`);
+    emitToRoom(req.params.projectId, 'chat-cleared', { notice });
+    res.status(200).json({ message: 'Chat cleared successfully' });
+});

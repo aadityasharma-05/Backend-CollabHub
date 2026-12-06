@@ -14,7 +14,8 @@ export const createUserController = async (req, res) => {
        return res.status(201).json({ 
            user: {
                _id: user._id,
-               email: user.email
+               email: user.email,
+               name: user.name || ''
            },
            token 
        });
@@ -50,7 +51,8 @@ export const loginUserController = async (req, res) => {
         return res.status(200).json({ 
             user: {
                 _id: user._id,
-                email: user.email
+                email: user.email,
+                name: user.name || ''
             },
             token 
         });
@@ -122,3 +124,18 @@ export const searchUsersController = async (req, res) => {
         res.status(500).json({ error: error.message });
     }
 }
+
+
+export const updateProfileController = async (req, res) => {
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : null;
+    if (name === null || name.length > 60) {
+        return res.status(400).json({ error: 'Name must be text up to 60 characters' });
+    }
+    try {
+        const user = await User.findByIdAndUpdate(req.user._id, { $set: { name } }, { new: true }).select('_id email name');
+        return res.status(200).json({ user });
+    } catch (error) {
+        console.error('Profile update error:', error);
+        return res.status(500).json({ error: 'Could not update your profile' });
+    }
+};

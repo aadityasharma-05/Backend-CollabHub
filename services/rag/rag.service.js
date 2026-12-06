@@ -60,15 +60,26 @@ export async function ingestDocument({ projectId, userId, file }) {
 
 export async function listDocuments(projectId) {
     return ProjectDocument.find({ projectId })
-        .populate('uploadedBy', 'email')
+        .populate('uploadedBy', 'email name')
         .sort({ createdAt: -1 })
         .lean();
 }
 
-export async function deleteDocument(projectId, documentId) {
+export async function deleteDocument(projectId, documentId, { userId, canModerate = true } = {}) {
     if (!mongoose.Types.ObjectId.isValid(documentId)) {
         const err = new Error('Invalid documentId');
         err.status = 400;
+        throw err;
+    }
+    const existing = await ProjectDocument.findOne({ _id: documentId, projectId }).lean();
+    if (!existing) {
+        const err = new Error('Document not found');
+        err.status = 404;
+        throw err;
+    }
+    if (!canModerate && String(existing.uploadedBy) !== String(userId)) {
+        const err = new Error('You can only delete documents you uploaded');
+        err.status = 403;
         throw err;
     }
     const doc = await ProjectDocument.findOneAndDelete({ _id: documentId, projectId });
@@ -132,6 +143,7 @@ async function recentHistory(projectId) {
     const room = await ChatRoom.findOne({ projectId }).populate('messages.sender', 'email').lean();
     if (!room) return [];
     return room.messages
+        .filter((m) => !m.deleted && m.type !== 'system')
         .slice(-HISTORY_MESSAGES)
         .map((m) => `${m.isAI ? 'AI' : m.sender?.email || 'member'}: ${m.message}`.slice(0, 600));
 }

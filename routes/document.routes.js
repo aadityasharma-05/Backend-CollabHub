@@ -3,7 +3,7 @@ import path from 'path';
 import multer from 'multer';
 import { body } from 'express-validator';
 import { authUser } from '../middleware/auth.js';
-import { requireProjectMember } from '../middleware/projectAccess.js';
+import { requireProjectMember, requirePermission } from '../middleware/projectAccess.js';
 import { SUPPORTED_EXTENSIONS } from '../services/rag/extract.js';
 import * as documentController from '../Controllers/document.controller.js';
 
@@ -32,12 +32,13 @@ const singleFile = (req, res, next) => upload.single('file')(req, res, (err) => 
 const router = Router();
 
 router.get('/:projectId', authUser, requireProjectMember, documentController.listDocuments);
-router.post('/:projectId', authUser, requireProjectMember, singleFile, documentController.uploadDocument);
-router.delete('/:projectId/:documentId', authUser, requireProjectMember, documentController.deleteDocument);
+router.post('/:projectId', authUser, requireProjectMember, requirePermission('docs:upload'), singleFile, documentController.uploadDocument);
+router.delete('/:projectId/:documentId', authUser, requireProjectMember, requirePermission('docs:upload'), documentController.deleteDocument);
 router.get('/:projectId/search', authUser, requireProjectMember, documentController.searchDocuments);
 router.post('/:projectId/ask',
     authUser,
     requireProjectMember,
+    requirePermission('ai:use'),
     body('question').isString().trim().isLength({ min: 2, max: 2000 }).withMessage('Question is required'),
     documentController.askDocuments
 );
