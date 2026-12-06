@@ -11,29 +11,48 @@ const PROVIDERS = {
     openai: { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4.1-mini', fallbackModel: null },
 };
 
-/** Which provider a key belongs to, from AI_PROVIDER or the key's shape. */
+/** Which provider a key belongs to. A recognisable key shape wins over AI_PROVIDER,
+ *  so a Groq key saved next to AI_PROVIDER=gemini (or the reverse) still works. */
+function providerFromKey(apiKey) {
+    if (apiKey?.startsWith('gsk_')) return 'groq';
+    if (apiKey?.startsWith('AIza') || apiKey?.startsWith('AQ.')) return 'gemini';
+    return null;
+}
+
 export function detectProvider(apiKey) {
+    const fromKey = providerFromKey(apiKey);
+    if (fromKey) return fromKey;
     const configured = process.env.AI_PROVIDER?.trim().toLowerCase();
     if (configured && PROVIDERS[configured]) return configured;
     if (process.env.GEMINI_API_KEY) return 'gemini';
-    if (apiKey?.startsWith('gsk_')) return 'groq';
-    if (apiKey?.startsWith('AIza') || apiKey?.startsWith('AQ.')) return 'gemini';
     return 'openai';
 }
 
+// Ignore a configured model that obviously belongs to another provider.
+function modelFits(provider, model) {
+    if (!model) return false;
+    if (provider === 'gemini') return /gemini|gemma/i.test(model);
+    if (provider === 'groq') return !/gemini|^gpt-4|^gpt-5|^o\d/i.test(model);
+    return !/gemini/i.test(model);
+}
+
 export function chatConfig() {
-    const apiKey = process.env.GEMINI_API_KEY || process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY;
+    const apiKey = (process.env.GEMINI_API_KEY || process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY)?.trim();
     if (!apiKey) return null;
     const provider = detectProvider(apiKey);
     const defaults = PROVIDERS[provider];
-    // AI_BASE_URL points at any OpenAI-compatible server (Ollama, LM Studio, OpenRouter, ...)
-    const baseUrl = (process.env.AI_BASE_URL?.trim() || defaults.baseUrl).replace(/\/+$/, '');
+    const configuredModel = (process.env.AI_MODEL || process.env.OPENAI_MODEL)?.trim();
+    const configuredFallback = process.env.AI_FALLBACK_MODEL?.trim();
+    // AI_BASE_URL points at any OpenAI-compatible server (Ollama, LM Studio, OpenRouter, ...);
+    // it is only honoured when the key is not a recognisable Groq/Gemini key.
+    const customBase = !providerFromKey(apiKey) && process.env.AI_BASE_URL?.trim();
+    const baseUrl = (customBase || defaults.baseUrl).replace(/\/+$/, '');
     return {
         apiKey,
         provider,
         endpoint: `${baseUrl}/chat/completions`,
-        model: process.env.AI_MODEL || process.env.OPENAI_MODEL || defaults.model,
-        fallbackModel: process.env.AI_FALLBACK_MODEL || defaults.fallbackModel,
+        model: customBase || modelFits(provider, configuredModel) ? configuredModel || defaults.model : defaults.model,
+        fallbackModel: modelFits(provider, configuredFallback) ? configuredFallback : defaults.fallbackModel,
     };
 }
 
@@ -46,14 +65,14 @@ function requestBody(model, messages, maxTokens, temperature) {
     return { model, messages, max_tokens: maxTokens, temperature };
 }
 
-async function callModel(cfg, model, messages, maxTokens, temperature) {
+async function callModel(cfg, model, messages, maxTokens, temperature, timeoutMs = 30000) {
     let response;
     try {
         response = await fetch(cfg.endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
             body: JSON.stringify(requestBody(model, messages, maxTokens, temperature)),
-            signal: AbortSignal.timeout(30000),
+            signal: AbortSignal.timeout(timeoutMs),
         });
     } catch (err) {
         const e = new Error(err.name === 'TimeoutError' ? 'The AI model took too long to answer' : err.message);
@@ -89,7 +108,8 @@ export async function chatCompletion(messages, { maxTokens = 400, temperature = 
     }
 
     try {
-        return await callModel(cfg, cfg.model, messages, maxTokens, temperature);
+        // With a fallback available, don't keep people waiting on a slow main model.
+        return await callModel(cfg, cfg.model, messages, maxTokens, temperature, cfg.fallbackModel ? 20000 : 45000);
     } catch (err) {
         // Busy, rate-limited or slow: answer with the lighter fallback model instead of failing.
         if (!err.retryable || !cfg.fallbackModel || cfg.fallbackModel === cfg.model) throw err;
