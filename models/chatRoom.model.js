@@ -10,6 +10,23 @@ const messageSchema = new mongoose.Schema({
         type: Boolean,
         default: false,
     },
+    // For AI answers: how the router answered and which document chunks were used.
+    route: {
+        type: String,
+        default: undefined,
+    },
+    sources: {
+        type: [{
+            _id: false,
+            ref: Number,
+            documentId: mongoose.Schema.Types.ObjectId,
+            filename: String,
+            page: Number,
+            chunkIndex: Number,
+            snippet: String,
+        }],
+        default: undefined,
+    },
     message: {
         type: String,
         required: true,

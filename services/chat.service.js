@@ -13,7 +13,7 @@ export const getOrCreateChatRoom = async (projectId) => {
     return chatRoom;
 };
 
-export const addMessageToRoom = async (projectId, senderId, message) => {
+export const addMessageToRoom = async (projectId, senderId, message, meta = {}) => {
     const chatRoom = await getOrCreateChatRoom(projectId);
     
     const isAI = senderId === 'ai';
@@ -21,6 +21,8 @@ export const addMessageToRoom = async (projectId, senderId, message) => {
         sender: isAI ? null : senderId,
         isAI,
         message,
+        ...(isAI && meta.route ? { route: meta.route } : {}),
+        ...(isAI && meta.sources?.length ? { sources: meta.sources } : {}),
         timestamp: new Date(),
     });
     
