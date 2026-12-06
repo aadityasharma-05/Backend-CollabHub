@@ -11,8 +11,17 @@ export function chatConfig() {
         // AI_BASE_URL points at any OpenAI-compatible server (Ollama, LM Studio, OpenRouter, ...)
         endpoint: baseUrl ? `${baseUrl}/chat/completions`
             : isGroq ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions',
-        model: process.env.AI_MODEL || process.env.OPENAI_MODEL || (isGroq ? 'llama-3.3-70b-versatile' : 'gpt-4.1-mini'),
+        model: process.env.AI_MODEL || process.env.OPENAI_MODEL || (isGroq ? 'openai/gpt-oss-120b' : 'gpt-4.1-mini'),
     };
+}
+
+// Reasoning models (gpt-oss) spend tokens thinking before they answer: keep the
+// thinking short and leave room so the answer itself is not cut off.
+function requestBody(model, messages, maxTokens, temperature) {
+    if (/gpt-oss/i.test(model)) {
+        return { model, messages, max_tokens: maxTokens + 1024, temperature, reasoning_effort: 'low' };
+    }
+    return { model, messages, max_tokens: maxTokens, temperature };
 }
 
 export async function chatCompletion(messages, { maxTokens = 400, temperature = 0.4 } = {}) {
@@ -26,7 +35,7 @@ export async function chatCompletion(messages, { maxTokens = 400, temperature = 
     const response = await fetch(cfg.endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
-        body: JSON.stringify({ model: cfg.model, messages, max_tokens: maxTokens, temperature }),
+        body: JSON.stringify(requestBody(cfg.model, messages, maxTokens, temperature)),
         signal: AbortSignal.timeout(45000),
     });
 
