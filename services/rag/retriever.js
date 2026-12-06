@@ -45,7 +45,8 @@ function cosine(a, b) {
     return na && nb ? dot / (Math.sqrt(na) * Math.sqrt(nb)) : 0;
 }
 
-// Relevance gates (cosine values are on the text-embedding-3-small scale).
+// Default relevance gates (cosine values on the text-embedding-3-small scale);
+// callers pass model-specific ones from relevanceGates().
 const MIN_COVERAGE = 0.34;        // share of query keywords a chunk must contain, or
 const MIN_COSINE_WITH_TERMS = 0.3; // semantic match when at least one keyword overlaps, or
 const MIN_COSINE_ALONE = 0.4;      // a stronger semantic match with no keyword overlap
@@ -54,7 +55,9 @@ const MIN_COSINE_ALONE = 0.4;      // a stronger semantic match with no keyword 
  * chunks: [{ _id, text, embedding?, ... }]
  * Returns { hits: [...chunk, score, cosine, coverage], relevant: boolean }
  */
-export function rankChunks(chunks, query, queryVector, { topK = 4 } = {}) {
+export function rankChunks(chunks, query, queryVector, { topK = 4, gates } = {}) {
+    const minWithTerms = gates?.withTerms ?? MIN_COSINE_WITH_TERMS;
+    const minAlone = gates?.alone ?? MIN_COSINE_ALONE;
     if (!chunks.length) return { hits: [], relevant: false };
 
     const terms = tokenize(query);
@@ -79,7 +82,7 @@ export function rankChunks(chunks, query, queryVector, { topK = 4 } = {}) {
         coverage: lex[i].coverage,
         cosine: sem[i],
         passes: lex[i].coverage >= MIN_COVERAGE
-            || (sem[i] !== null && sem[i] >= (lex[i].coverage > 0 ? MIN_COSINE_WITH_TERMS : MIN_COSINE_ALONE)),
+            || (sem[i] !== null && sem[i] >= (lex[i].coverage > 0 ? minWithTerms : minAlone)),
     }));
 
     const hits = scored.filter((c) => c.score > 0 && c.passes)

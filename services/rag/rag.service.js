@@ -4,7 +4,7 @@ import DocumentChunk from '../../models/chunk.model.js';
 import ChatRoom from '../../models/chatRoom.model.js';
 import { extractText } from './extract.js';
 import { chunkPages } from './chunker.js';
-import { embedTexts, embedQuery, embeddingConfig } from './embeddings.js';
+import { embedTexts, embedQuery, embeddingConfig, relevanceGates } from './embeddings.js';
 import { rankChunks } from './retriever.js';
 import { chatCompletion } from '../ai.service.js';
 
@@ -113,7 +113,7 @@ export async function retrieve(projectId, question, { topK = 4 } = {}) {
     const chunks = await query;
 
     const names = new Map(docs.map((d) => [String(d._id), d.filename]));
-    const { hits, relevant } = rankChunks(chunks, question, queryVector, { topK });
+    const { hits, relevant } = rankChunks(chunks, question, queryVector, { topK, gates: relevanceGates(embeddingConfig()?.model) });
     return {
         hits: hits.map((h) => ({ ...h, embedding: undefined, filename: names.get(String(h.documentId)) || 'document' })),
         relevant,
