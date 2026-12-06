@@ -67,7 +67,9 @@ export const addMembers = handle(async (req, res) => {
     if (added.length) {
         const names = added.map(label);
         const who = names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(' and ');
-        await announce(projectId, `${label(req.user)} added ${who} as ${role === 'viewer' ? 'viewers' : role === 'admin' ? 'admins' : 'members'}`);
+        const roleName = role === 'viewer' ? 'viewer' : role === 'admin' ? 'admin' : 'member';
+        const asRole = added.length === 1 ? `${roleName === 'admin' ? 'an' : 'a'} ${roleName}` : `${roleName}s`;
+        await announce(projectId, `${label(req.user)} added ${who} as ${asRole}`);
     }
     res.status(200).json({ project, addedCount: added.length });
 });
