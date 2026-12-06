@@ -48,6 +48,13 @@ app.get('/health', (req, res) => {
   });
 });
 
+// Fail fast with a clear message instead of letting Mongoose buffer for 10s
+// and surface "users.insertOne() buffering timed out".
+app.use((req, res, next) => {
+  if (mongoose.connection.readyState === 1) return next();
+  res.status(503).json({ error: 'Database is not connected yet. Please try again in a minute.' });
+});
+
 app.use('/users', userRoutes);
 app.use('/projects', ProjectRoutes);
 app.use('/chat', chatRoutes);
